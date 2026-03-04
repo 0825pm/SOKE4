@@ -1,7 +1,8 @@
 NAME: SOKE # Experiment names
 ACCELERATOR: 'gpu' # Devices optioncal: “cpu”, “gpu”, “tpu”, “ipu”, “hpu”, “mps, “auto”
 NUM_NODES: 1 # Number of GPU nodes for distributed training
-DEVICE: [0,1,2,3,4,5] # Index of gpus eg. [0] or [0,1,2,3]
+DEVICE: [0] # Index of gpus eg. [0] or [0,1,2,3]
+USE_GPUS: '0'
 
 TRAIN:
   #---------------------------------
@@ -43,11 +44,11 @@ DATASET:
   target: mGPT.data.H2S.H2SDataModule
   H2S:
     DATASET_NAME: how2sign_csl_phoenix
-    ROOT: ../data/How2Sign
-    CSL_ROOT: ../data/CSL-Daily
-    PHOENIX_ROOT: ../data/Phoenix_2014T
-    MEAN_PATH: ../data/CSL-Daily/mean.pt
-    STD_PATH: ../data/CSL-Daily/std.pt
+    ROOT: ./data/How2Sign
+    CSL_ROOT: ./data/CSL-Daily
+    PHOENIX_ROOT: ./data/Phoenix_2014T
+    MEAN_PATH: ./data/CSL-Daily/mean.pt
+    STD_PATH: ./data/CSL-Daily/std.pt
     MAX_MOTION_LEN: 400
     MIN_MOTION_LEN: 40
     MAX_TEXT_LEN: 40

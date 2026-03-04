@@ -11,13 +11,13 @@ def load_pretrained(cfg, model, logger=None, phase="train"):
     if logger is not None:
         logger.info(f"Loading pretrain model from {ckpt_path}")
         
-    state_dict = torch.load(ckpt_path, map_location="cpu")["state_dict"]
+    state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=False)["state_dict"]
     model.load_state_dict(state_dict, strict=False)
     return model
 
 
 def load_pretrained_vae(cfg, model, logger=None):
-    state_dict = torch.load(cfg.TRAIN.PRETRAINED_VAE,
+    state_dict = torch.load(cfg.TRAIN.PRETRAINED_VAE, weights_only=False,
                             map_location="cpu")['state_dict']
     if logger is not None:
         logger.info(f"Loading pretrain vae from {cfg.TRAIN.PRETRAINED_VAE}")

@@ -159,7 +159,11 @@ class Text2MotionDatasetCB(data.Dataset):
             _, caption, name, m_tokens = load_csl_sample(sample, self.csl_root, need_pose=False, code_path=os.path.join(self.data_root, self.code_path), need_code=True)
         elif src == 'phoenix':
             _, caption, name, m_tokens = load_phoenix_sample(sample, self.phoenix_root, need_pose=False, code_path=os.path.join(self.data_root, self.code_path), need_code=True)
-
+        
+        if caption is None:
+            new_idx = (idx + 1) % len(self.all_data)
+            return self.__getitem__(new_idx)
+        
         all_captions = [caption]
         # print(m_tokens.shape)
         m_length = m_tokens.shape[0]

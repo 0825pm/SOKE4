@@ -18,7 +18,8 @@ slurm/job
 slurm/job/
 slurm/out
 slurm/out/
-
+data/
+token_dist_plots/
 *.csv
 *.zip
 *.png

@@ -126,6 +126,10 @@ class Text2MotionDatasetToken(data.Dataset):
             clip_poses, text, name, _ = load_iso_sample(sample, self.phoenix_root, dataset='phoenix_iso')
             src = 'phoenix'
 
+        if clip_poses is None:
+            new_idx = (idx + 1) % len(self.all_data)
+            return self.__getitem__(new_idx)
+        
         clip_poses = (clip_poses - self.mean.numpy())/(self.std.numpy()+1e-10)
         m_length = clip_poses.shape[0]
         if m_length < self.min_motion_length:
