@@ -569,6 +569,13 @@ class MotionGPT(BaseModel):
         elif self.hparams.stage in ["lm_instruct", "lm_pretrain"] and split in ["train"]:
             rs_set = self.train_lm_forward(batch)
             loss = self._losses['losses_' + split].update(rs_set)
+            # MaskGIT accuracy logging
+            if isinstance(rs_set.get('outputs'), dict) and 'acc_body' in rs_set.get('outputs', {}):
+                self.log('train/acc_body', rs_set['outputs']['acc_body'], prog_bar=True)
+                self.log('train/acc_lhand', rs_set['outputs']['acc_lhand'])
+                self.log('train/acc_rhand', rs_set['outputs']['acc_rhand'])
+                self.log('train/acc_lhand', rs_set['outputs']['acc_lhand'])
+                self.log('train/acc_rhand', rs_set['outputs']['acc_rhand'])
 
         # Compute the metrics
         if split in ["val", "test"]:

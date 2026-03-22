@@ -45,7 +45,7 @@ def main():
         model = model.to('cuda')
 
     save_data = {}
-    for batch in tqdm(datasets.train_dataloader(),
+    for batch in tqdm(datasets.val_dataloader(),
                       desc=f'motion tokenize'):
         name = batch['text']
         

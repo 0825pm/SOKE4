@@ -1,0 +1,115 @@
+# mBart Seq2Seq Latent Generator Config
+# Usage: CUDA_VISIBLE_DEVICES=1 python train_seq2seq.py --cfg configs/generator_seq2seq.yaml
+
+NAME: SLG_Seq2Seq
+ACCELERATOR: 'gpu'
+NUM_NODES: 1
+DEVICE: [0]
+USE_GPUS: '1'
+SEED_VALUE: 1234
+
+TRAIN:
+  STAGE: vae   # overridden in script, just placeholder
+  NUM_WORKERS: 16
+  BATCH_SIZE: 16
+  END_EPOCH: 200
+  RESUME: ''
+  PRETRAINED: ''
+  PRETRAINED_VAE: ''
+
+  OPTIM:
+    target: AdamW
+    params:
+      lr: 1e-4            # can be slightly higher with LoRA (fewer params)
+      betas: [0.9, 0.99]
+      weight_decay: 0.05   # stronger regularization
+
+  LR_SCHEDULER:
+    target: CosineAnnealingLR
+    params:
+      T_max: ${TRAIN.END_EPOCH}
+      eta_min: 1e-7
+
+EVAL:
+  BATCH_SIZE: 8
+  SPLIT: val
+
+TEST:
+  CHECKPOINTS: null
+  SPLIT: test
+  BATCH_SIZE: 8
+  REPLICATION_TIMES: 1
+  SAVE_PREDICTIONS: False
+
+DATASET:
+  target: mGPT.data.H2S.H2SDataModule
+  CODE_PATH: TOKENS_h2s_csl_phoenix
+  TASK_PATH: ''
+  H2S:
+    DATASET_NAME: how2sign_csl_phoenix
+    ROOT: ./data/How2Sign
+    CSL_ROOT: ./data/CSL-Daily
+    PHOENIX_ROOT: ./data/Phoenix_2014T
+    MEAN_PATH: ./data/CSL-Daily/mean.pt
+    STD_PATH: ./data/CSL-Daily/std.pt
+    MAX_MOTION_LEN: 400
+    MIN_MOTION_LEN: 40
+    MAX_TEXT_LEN: 40
+    PICK_ONE_TEXT: true
+    FRAME_RATE: 20.0
+    UNIT_LEN: 4
+    STD_TEXT: False
+
+# HoT-QFormer AE config (must match Stage 1)
+HOT_QFORMER:
+  MOTION_DIM: 133
+  EMBED_DIM: 256
+  NUM_QUERIES: 32
+  ENC_DEPTH: 4
+  ENC_NUM_HEADS: 8
+  QFORMER_DEPTH: 4
+  QFORMER_NUM_HEADS: 8
+  DEC_DEPTH: 4
+  DEC_NUM_HEADS: 8
+  MAX_SEQ_LEN: 400
+  MLP_RATIO: 4.0
+  DROP_RATE: 0.1
+  ATTN_DROP_RATE: 0.0
+  DROP_PATH_RATE: 0.1
+
+GENERATOR:
+  # Stage 1 AE checkpoint — UPDATE THIS
+  AE_CHECKPOINT: 'experiments/mgpt/debug--HoT_QFormer_AE/checkpoints/last.ckpt'
+  
+  # mBart
+  MBART_PATH: 'deps/mbart-h2s-csl-phoenix'
+  FREEZE_MBART_ENCODER: true    # encoder frozen (text understanding preserved)
+  FREEZE_MBART_DECODER: false   # ignored when USE_LORA=true
+  
+  # LoRA — 203M → ~2M trainable, prevents overfitting
+  USE_LORA: true
+  LORA_R: 16
+  LORA_ALPHA: 32
+  LORA_DROPOUT: 0.05
+  
+  # AE freeze
+  FREEZE_AE: true               # Phase A: AE fully frozen
+  
+  DROP_RATE: 0.15
+
+LOSS:
+  LAMBDA_REC: 1.0
+  LAMBDA_VELOCITY: 0.5
+  LAMBDA_LATENT: 0.0
+  ABLATION:
+    RECONS_LOSS: 'l1_smooth'
+
+METRIC:
+  TYPE: ['MRMetrics']
+
+LOGGER:
+  TYPE: ['wandb']
+  VAL_EVERY_STEPS: 10
+  WANDB:
+    params:
+      project: SLG_HoTQFormer

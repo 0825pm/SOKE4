@@ -1,0 +1,24 @@
+# MaskGIT LM config — referenced as ${lm.maskgit} in main config
+target: mGPT.archs.maskgit_lm.MaskGIT_LM
+params:
+  model_path: ./deps/mbart-h2s-csl-phoenix
+  model_type: maskgit
+  stage: ${TRAIN.STAGE}
+  motion_codebook_size: 96
+  hand_codebook_size: 192
+  rhand_codebook_size: 192
+  framerate: 20.0
+  down_t: 4
+  max_length: 256
+  num_heads: 3
+  # MaskGIT architecture
+  maskgit_d_model: 512
+  maskgit_n_heads: 8
+  maskgit_n_layers: 8
+  maskgit_ff_dim: 2048
+  maskgit_dropout: 0.1
+  maskgit_max_seq_len: 100
+  # Inference
+  maskgit_num_steps: 10
+  maskgit_temperature: 1.0
+  maskgit_cfg_scale: 0.0

@@ -1,0 +1,165 @@
+NAME: MaskSign-MoMask
+ACCELERATOR: 'gpu'
+NUM_NODES: 1
+DEVICE: [0]
+USE_GPUS: '0'
+SEED_VALUE: 1234
+DEBUG: False
+FULL_CONFIG: false
+PRECISION: '16-mixed'
+
+TRAIN:
+  STAGE: masked_lm
+  SPLIT: 'train'
+  NUM_WORKERS: 8
+  BATCH_SIZE: 64
+  END_EPOCH: 200
+  RESUME: ''
+  PRETRAINED: ''
+  PRETRAINED_VAE: 'experiments/mgpt/vae/checkpoints/tokenizer.ckpt'
+  OPTIM:
+    target: AdamW
+    params:
+      lr: 1e-4
+      betas: [0.9, 0.99]
+      weight_decay: 0.01
+  LR_SCHEDULER:
+    target: CosineAnnealingLR
+    params:
+      T_max: ${TRAIN.END_EPOCH}
+      eta_min: 1e-6
+
+EVAL:
+  BATCH_SIZE: 32
+  SPLIT: val
+
+TEST:
+  CHECKPOINTS: null
+  SPLIT: test
+  BATCH_SIZE: 32
+  REPLICATION_TIMES: 1
+  SAVE_PREDICTIONS: False
+
+DATASET:
+  target: mGPT.data.MaskSignData.MaskSignDataModule
+  H2S:
+    DATASET_NAME: how2sign_csl_phoenix
+    ROOT: ./data/How2Sign
+    CSL_ROOT: ./data/CSL-Daily
+    PHOENIX_ROOT: ./data/Phoenix_2014T
+    MEAN_PATH: ./data/CSL-Daily/mean.pt
+    STD_PATH: ./data/CSL-Daily/std.pt
+    MAX_MOTION_LEN: 400
+    MIN_MOTION_LEN: 40
+    MAX_TEXT_LEN: 40
+    PICK_ONE_TEXT: true
+    FRAME_RATE: 20.0
+    UNIT_LEN: 4
+    STD_TEXT: False
+  CODE_PATH: TOKENS_h2s_csl_phoenix
+  TASK_PATH: 'prepare/instructions/template_pretrain.json'
+  WORD_VERTILIZER_PATH: deps/glove
+
+ABLATION: null
+
+model:
+  target: mGPT.models.masksign.MaskSignModel
+  params:
+    condition: 'text'
+    task: 't2m'
+    lm: ${lm.masksign}
+    motion_vae: ${vq.re96}
+    hand_vae_cfg: ${vq.hand192}
+    rhand_vae_cfg: ${vq.hand192}
+    stage: ${TRAIN.STAGE}
+    debug: ${DEBUG}
+    codebook_size: 96
+    metrics_dict: ${METRIC.TYPE}
+
+lm:
+  masksign:
+    target: mGPT.archs.mgpt_masksign.MaskSignLM
+    params:
+      model_path: 'deps/mbart-h2s-csl-phoenix'
+      model_type: 'mbart_masksign'
+      stage: ${TRAIN.STAGE}
+      motion_codebook_size: 96
+      hand_codebook_size: 192
+      rhand_codebook_size: 192
+      framerate: 20.0
+      down_t: 4
+      max_length: 200
+      num_heads: 3
+      # MoMask-style params
+      latent_dim: 384
+      ff_size: 1024
+      num_layers: 8
+      num_attn_heads: 6
+      dropout: 0.1
+      cond_drop_prob: 0.1
+      code_dim: 512
+      res_num_layers: 4
+      # Inference
+      num_infer_steps: 10
+      cfg_scale: 4
+      temperature: 1.0
+      # LoRA
+      lora_r: 16
+      lora_alpha: 32
+      lora_dropout: 0.1
+
+vq:
+  re96:
+    target: mGPT.archs.mgpt_vq.VQVae
+    params:
+      quantizer: 'ema_reset'
+      code_num: 96
+      code_dim: 512
+      output_emb_width: 512
+      down_t: 4
+      stride_t: 2
+      width: 512
+      depth: 3
+      dilation_growth_rate: 3
+      activation: 'relu'
+      norm: None
+  hand192:
+    target: mGPT.archs.mgpt_vq.VQVae
+    params:
+      quantizer: 'ema_reset'
+      code_num: 192
+      code_dim: 512
+      output_emb_width: 512
+      down_t: 4
+      stride_t: 2
+      width: 512
+      depth: 3
+      dilation_growth_rate: 3
+      activation: 'relu'
+      norm: None
+      nfeats: 45
+
+METRIC:
+  TYPE: ['TM2TMetrics']
+  TASK: 't2m'
+  FORCE_IN_METER: True
+  DIST_SYNC_ON_STEP: True
+  MM_NUM_SAMPLES: 100
+  MM_NUM_REPEATS: 30
+  MM_NUM_TIMES: 10
+  DIVERSITY_TIMES: 300
+
+LOSS:
+  LAMBDA_FEATURE: 1.0
+  LAMBDA_VELOCITY: 0.0
+  LAMBDA_COMMIT: 0.02
+  LAMBDA_CLS: 1.0
+  ABLATION:
+    RECONS_LOSS: 'l1_smooth'
+
+LOGGER:
+  TYPE: ['wandb']
+  VAL_EVERY_STEPS: 10
+  WANDB:
+    params:
+      project: MaskSign-SLG

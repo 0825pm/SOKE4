@@ -130,7 +130,9 @@ class Text2MotionDataset(data.Dataset):
             clip_poses, text, name, _ = load_phoenix_sample(sample, self.phoenix_root)
         
         all_captions = [text]
-
+        if clip_poses is None:
+            new_idx = (idx + 1) % len(self.all_data)
+            return self.__getitem__(new_idx)
         clip_poses = (clip_poses - self.mean.numpy())/(self.std.numpy()+1e-10)
         # return torch.from_numpy(clip_poses).float(), basename, clip_text
         m_length = clip_poses.shape[0]

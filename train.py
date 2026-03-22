@@ -52,7 +52,7 @@ def main():
     trainer = pl.Trainer(
         default_root_dir=cfg.FOLDER_EXP,
         max_epochs=cfg.TRAIN.END_EPOCH,
-        # precision='16',
+        precision='16-mixed',
         logger=pl_loggers,
         callbacks=callbacks,
         check_val_every_n_epoch=cfg.LOGGER.VAL_EVERY_STEPS,
