@@ -1,19 +1,23 @@
 """
-Pre-compute mBART Text Encoder Features
-=========================================
+precompute_text_features.py — Pre-compute mBart encoder features
+
+Run once, saves text features for all splits.
+Training then loads these instead of running encoder every batch → 2~3x faster.
+
 Usage:
     python precompute_text_features.py \
         --model_path deps/mbart-h2s-csl-phoenix \
-        --data_root ../data/How2Sign \
-        --csl_root ../data/CSL-Daily \
-        --phoenix_root ../data/Phoenix_2014T
+        --data_root ./data/How2Sign \
+        --csl_root ./data/CSL-Daily \
+        --phoenix_root ./data/Phoenix_2014T \
+        --device cuda:0
 
 Output:
     {data_root}/TEXT_FEATURES_mbart/train.pt
     {data_root}/TEXT_FEATURES_mbart/val.pt
     {data_root}/TEXT_FEATURES_mbart/test.pt
-    
-    각 파일: dict { name: {'hidden': (S,1024) fp16, 'mask': (S,) bool, 'src': str} }
+
+    Each file: dict { name: {'hidden': (S, 1024) fp16, 'mask': (S,) bool, 'src': str} }
 """
 
 import os, argparse, gzip, pickle
@@ -21,6 +25,12 @@ import torch
 import pandas as pd
 from tqdm import tqdm
 from transformers import MBartTokenizer, MBartModel
+
+_orig_load = torch.load
+def _patched_load(*a, **kw):
+    kw.setdefault('weights_only', False)
+    return _orig_load(*a, **kw)
+torch.load = _patched_load
 
 BAD_IDS = set([
     '0DU7wWLK-QU_0-8-rgb_front','0ICZi26jdaQ_28-5-rgb_front','0vNfEYst_tQ_11-8-rgb_front',
@@ -35,11 +45,13 @@ BAD_IDS = set([
     '39FN42e41r0_17-1-rgb_front','a4Nxq0QV_WA_9-3-rgb_front','fzrJBu2qsM8_11-8-rgb_front',
     'g3Cc_1-V31U_12-3-rgb_front',
 ])
+
 SRC_TO_LANG = {'how2sign': 'en_XX', 'csl': 'zh_CN', 'phoenix': 'de_DE'}
 
 
 def load_annotations(data_root, csl_root, phoenix_root, split):
     samples = []
+
     # How2Sign
     csv_path = os.path.join(data_root, split, 're_aligned',
                             f'how2sign_realigned_{split}_preprocessed_fps.csv')
@@ -51,12 +63,15 @@ def load_annotations(data_root, csl_root, phoenix_root, split):
             name = row['SENTENCE_NAME']
             if name not in BAD_IDS:
                 samples.append({'name': name, 'text': str(row['SENTENCE']), 'src': 'how2sign'})
+
     # CSL
-    ann_path = os.path.join(csl_root, 'csl_clean.train' if split == 'train' else f'csl_clean.{split}')
+    ann_name = 'csl_clean.train' if split == 'train' else f'csl_clean.{split}'
+    ann_path = os.path.join(csl_root, ann_name)
     if os.path.exists(ann_path):
         with gzip.open(ann_path, 'rb') as f:
             for item in pickle.load(f):
                 samples.append({'name': item['name'], 'text': str(item['text']), 'src': 'csl'})
+
     # Phoenix
     phn = 'phoenix14t.dev' if split == 'val' else f'phoenix14t.{split}'
     ann_path = os.path.join(phoenix_root, phn)
@@ -64,6 +79,7 @@ def load_annotations(data_root, csl_root, phoenix_root, split):
         with gzip.open(ann_path, 'rb') as f:
             for item in pickle.load(f):
                 samples.append({'name': item['name'], 'text': str(item['text']), 'src': 'phoenix'})
+
     return samples
 
 
@@ -71,51 +87,63 @@ def load_annotations(data_root, csl_root, phoenix_root, split):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model_path', default='deps/mbart-h2s-csl-phoenix')
-    parser.add_argument('--data_root', default='../data/How2Sign')
-    parser.add_argument('--csl_root', default='../data/CSL-Daily')
-    parser.add_argument('--phoenix_root', default='../data/Phoenix_2014T')
+    parser.add_argument('--data_root', default='./data/How2Sign')
+    parser.add_argument('--csl_root', default='./data/CSL-Daily')
+    parser.add_argument('--phoenix_root', default='./data/Phoenix_2014T')
     parser.add_argument('--device', default='cuda:0')
     args = parser.parse_args()
-    
+
     device = torch.device(args.device if torch.cuda.is_available() else 'cpu')
     output_dir = os.path.join(args.data_root, 'TEXT_FEATURES_mbart')
     os.makedirs(output_dir, exist_ok=True)
-    
-    print(f"Loading mBART encoder from {args.model_path}...")
+
+    print(f"Loading mBart from {args.model_path}...")
     tokenizer = MBartTokenizer.from_pretrained(args.model_path, legacy=True)
     tokenizer.add_tokens(['en_ASL', 'zh_CSL', 'de_DGS'], special_tokens=True)
     mbart = MBartModel.from_pretrained(args.model_path)
     mbart.resize_token_embeddings(len(tokenizer))
-    encoder = mbart.encoder.eval().to(device)
-    del mbart; torch.cuda.empty_cache()
-    
+    encoder = mbart.get_encoder().eval().to(device)
+    del mbart
+    torch.cuda.empty_cache()
+    print(f"  Encoder loaded on {device}")
+
     for split in ['train', 'val', 'test']:
         out_path = os.path.join(output_dir, f'{split}.pt')
         if os.path.exists(out_path):
-            print(f"[{split}] exists, skip")
+            print(f"[{split}] already exists, skip")
             continue
-        
+
         samples = load_annotations(args.data_root, args.csl_root, args.phoenix_root, split)
-        print(f"[{split}] {len(samples)} samples")
-        
+        print(f"\n[{split}] {len(samples)} samples")
+
         features = {}
         for s in tqdm(samples, desc=split):
-            tokenizer.src_lang = SRC_TO_LANG.get(s['src'], 'en_XX')
+            lang = SRC_TO_LANG.get(s['src'], 'en_XX')
+            lang_id = tokenizer.convert_tokens_to_ids(lang)
+
             enc = tokenizer([s['text']], padding=False, truncation=True,
                             max_length=128, return_tensors='pt').to(device)
-            out = encoder(input_ids=enc['input_ids'], attention_mask=enc['attention_mask'])
+
+            # Set language token
+            input_ids = enc['input_ids']
+            token_len = enc['attention_mask'].sum().item()
+            input_ids[0, token_len - 1] = lang_id
+
+            out = encoder(input_ids=input_ids, attention_mask=enc['attention_mask'])
+
             features[s['name']] = {
-                'hidden': out.last_hidden_state[0].cpu().half(),
-                'mask': enc['attention_mask'][0].cpu().bool(),
+                'hidden': out.last_hidden_state[0].cpu().half(),  # (S, 1024) fp16
+                'mask': enc['attention_mask'][0].cpu().bool(),     # (S,)
                 'src': s['src'],
             }
-        
+
         torch.save(features, out_path)
         total_tok = sum(v['hidden'].shape[0] for v in features.values())
-        print(f"  Saved {len(features)} samples, {total_tok} tokens, "
-              f"~{total_tok*1024*2/1024/1024:.0f} MB")
-    
-    print("Done!")
+        print(f"  Saved {len(features)} samples, {total_tok} total tokens, "
+              f"~{total_tok * 1024 * 2 / 1024 / 1024:.0f} MB")
+
+    print("\nDone!")
+
 
 if __name__ == "__main__":
     main()

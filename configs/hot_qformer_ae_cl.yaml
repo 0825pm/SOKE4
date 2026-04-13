@@ -1,0 +1,125 @@
+# HoT-QFormer AE + Contrastive Learning Config
+# Train with: python train_ae_cl.py --cfg configs/hot_qformer_ae_cl.yaml
+
+NAME: HoT_QFormer_AE_CL
+ACCELERATOR: 'gpu'
+NUM_NODES: 1
+DEVICE: [0]
+USE_GPUS: '0'
+SEED_VALUE: 1234
+
+# =============================================================================
+# Training
+# =============================================================================
+TRAIN:
+  STAGE: vae                # uses H2SMotionDatasetVQ → returns text + motion
+  NUM_WORKERS: 16
+  BATCH_SIZE: 64
+  END_EPOCH: 300
+  RESUME: ''
+  PRETRAINED: ''
+  PRETRAINED_VAE: ''
+
+  OPTIM:
+    target: AdamW
+    params:
+      lr: 2e-4
+      betas: [0.9, 0.99]
+      weight_decay: 0.0
+
+  LR_SCHEDULER:
+    target: CosineAnnealingLR
+    params:
+      T_max: ${TRAIN.END_EPOCH}
+      eta_min: 1e-6
+
+EVAL:
+  BATCH_SIZE: 16
+  SPLIT: val
+
+TEST:
+  CHECKPOINTS: null
+  SPLIT: test
+  BATCH_SIZE: 16
+  REPLICATION_TIMES: 1
+  SAVE_PREDICTIONS: False
+
+# =============================================================================
+# Dataset
+# =============================================================================
+DATASET:
+  target: mGPT.data.H2S.H2SDataModule
+  H2S:
+    DATASET_NAME: how2sign_csl_phoenix
+    ROOT: /home/user/Projects/research/LG-Tok/data/How2Sign
+    CSL_ROOT: /home/user/Projects/research/LG-Tok/data/CSL-Daily
+    PHOENIX_ROOT: /home/user/Projects/research/LG-Tok/data/Phoenix_2014T
+    MEAN_PATH: /home/user/Projects/research/LG-Tok/data/CSL-Daily/mean.pt
+    STD_PATH: /home/user/Projects/research/LG-Tok/data/CSL-Daily/std.pt
+    MAX_MOTION_LEN: 400
+    MIN_MOTION_LEN: 40
+    MAX_TEXT_LEN: 20
+    PICK_ONE_TEXT: true
+    FRAME_RATE: 20.0
+    UNIT_LEN: 4
+    STD_TEXT: False
+
+# =============================================================================
+# Model — HoT-QFormer AE + Contrastive
+# =============================================================================
+HOT_QFORMER:
+  MOTION_DIM: 133
+  EMBED_DIM: 256
+  NUM_QUERIES: 32
+  ENC_DEPTH: 4
+  ENC_NUM_HEADS: 8
+  QFORMER_DEPTH: 4
+  QFORMER_NUM_HEADS: 8
+  DEC_DEPTH: 4
+  DEC_NUM_HEADS: 8
+  MAX_SEQ_LEN: 400
+  MLP_RATIO: 4.0
+  DROP_RATE: 0.1
+  ATTN_DROP_RATE: 0.0
+  DROP_PATH_RATE: 0.1
+
+# Contrastive Learning
+CONTRASTIVE:
+  TEXT_DIM: 1024            # mBart hidden size
+  PROJ_DIM: 512             # shared contrastive space
+  TEMPERATURE: 0.07
+  MBART_PATH: deps/mbart-h2s-csl-phoenix
+  TEXT_CACHE_PATH: ''       # set to .pt file path to use precomputed features
+
+# =============================================================================
+# Loss
+# =============================================================================
+LOSS:
+  LAMBDA_REC: 1.0
+  LAMBDA_VELOCITY: 0.5
+  LAMBDA_CL: 0.5             # target contrastive loss weight (warmup from 0.01)
+  LAMBDA_LATENT: 0.0
+  ABLATION:
+    RECONS_LOSS: 'l1_smooth'
+
+# =============================================================================
+# Warm Start
+# =============================================================================
+AE_CHECKPOINT: ''              # empty = train from scratch
+FREEZE_AE_EPOCHS: 0
+CL_WARMUP_EPOCHS: 30           # ramp λ_cl from 0.01 → LAMBDA_CL over 30 epochs
+CL_LAMBDA_START: 0.01
+LR_PROJ: 1e-3
+
+# =============================================================================
+# Logger
+# =============================================================================
+LOGGER:
+  TYPE: ['wandb']
+  VAL_EVERY_STEPS: 10
+  WANDB:
+    params:
+      project: HoT_QFormer_AE_CL
+
+METRIC:
+  TYPE: ['MRMetrics']

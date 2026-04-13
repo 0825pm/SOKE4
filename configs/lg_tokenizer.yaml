@@ -1,17 +1,21 @@
-NAME: MaskGIT_SLP
+NAME: LG_Tokenizer
 ACCELERATOR: 'gpu'
 NUM_NODES: 1
 DEVICE: [0]
-USE_GPUS: '0'
+USE_GPUS: '1'
+SEED_VALUE: 1234
+DEBUG: False
+FULL_CONFIG: false
+PRECISION: '16-mixed'
 
 TRAIN:
-  STAGE: lm_pretrain
+  STAGE: vae
   NUM_WORKERS: 8
-  BATCH_SIZE: 64
-  END_EPOCH: 2000
+  BATCH_SIZE: 32
+  END_EPOCH: 500
   RESUME: ''
   PRETRAINED: ''
-  PRETRAINED_VAE: 'experiments/mgpt/vae/checkpoints/tokenizer.ckpt'
+  PRETRAINED_VAE: ''
 
   OPTIM:
     target: AdamW
@@ -19,7 +23,7 @@ TRAIN:
       lr: 1e-4
       betas: [0.9, 0.99]
       weight_decay: 0.01
-  
+
   LR_SCHEDULER:
     target: CosineAnnealingLR
     params:
@@ -27,21 +31,20 @@ TRAIN:
       eta_min: 1e-6
 
 EVAL:
-  BATCH_SIZE: 8
+  BATCH_SIZE: 16
   SPLIT: val
 
 TEST:
   CHECKPOINTS: null
   SPLIT: test
-  BATCH_SIZE: 8
+  BATCH_SIZE: 16
   REPLICATION_TIMES: 1
   SAVE_PREDICTIONS: False
 
 DATASET:
   target: mGPT.data.H2S.H2SDataModule
   H2S:
-    # DATASET_NAME: how2sign_csl_phoenix
-    DATASET_NAME: phoenix
+    DATASET_NAME: how2sign_csl_phoenix
     ROOT: ./data/How2Sign
     CSL_ROOT: ./data/CSL-Daily
     PHOENIX_ROOT: ./data/Phoenix_2014T
@@ -56,30 +59,46 @@ DATASET:
     STD_TEXT: False
   CODE_PATH: TOKENS_h2s_csl_phoenix
 
+# LG-Tokenizer specific config
+LG_TOKENIZER:
+  # Text encoder
+  TEXT_MODEL: 'xlm-roberta-base'
+  FREEZE_TEXT: True
+
+  # Architecture
+  D_MODEL: 512
+  N_HEADS: 8
+  ENC_LAYERS: 6
+  DEC_LAYERS: 6
+  FF_DIM: 2048
+  DROPOUT: 0.1
+
+  # VQ
+  NUM_CODES: 512
+  VQ_COMMITMENT: 0.25
+
+  # Training
+  LANG_DROP_PROB: 0.2
+
+  # Loss weights
+  LAMBDA_REC: 1.0
+  LAMBDA_VEL: 0.5
+  LAMBDA_COMMIT: 0.02
+  LAMBDA_PART_REC: 1.0
+
 METRIC:
   TYPE: ['TM2TMetrics']
 
 LOSS:
-  LAMBDA_FEATURE: 1.0
-  LAMBDA_VELOCITY: 0.0
+  LAMBDA_REC: 1.0
+  LAMBDA_VELOCITY: 0.5
   LAMBDA_COMMIT: 0.02
-  LAMBDA_CLS: 1.0
   ABLATION:
     RECONS_LOSS: 'l1_smooth'
 
-model:
-  target: mGPT.models.mgpt.MotionGPT
-  params:
-    condition: 'text'
-    task: 't2m'
-    lm: ${lm.maskgit}
-    motion_vae: ${vq.re96}
-    hand_vae_cfg: ${vq.hand192}
-    rhand_vae_cfg: ${vq.hand192}
-
 LOGGER:
   TYPE: ['wandb']
-  VAL_EVERY_STEPS: 100
+  VAL_EVERY_STEPS: 200
   WANDB:
     params:
-      project: SLG_MaskGIT
+      project: SLG_LGTokenizer

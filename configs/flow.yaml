@@ -1,0 +1,67 @@
+# Rectified Flow: Text → Pose Latent
+# Train with: python train_flow.py --cfg configs/flow.yaml
+
+NAME: RectifiedFlow_v1
+SEED_VALUE: 1234
+USE_GPUS: '0'
+
+# =============================================================================
+# Data (precomputed)
+# =============================================================================
+DATA:
+  DATA_ROOT: /home/user/Projects/research/LG-Tok/data
+  TEXT_CACHE: /home/user/Projects/research/LG-Tok/data/text_features_mbart.pt
+  POSE_CACHE: /home/user/Projects/research/LG-Tok/data/pose_latents_train.pt
+  TEXT_CACHE_VAL: /home/user/Projects/research/LG-Tok/data/text_features_mbart.pt
+  POSE_CACHE_VAL: /home/user/Projects/research/LG-Tok/data/pose_latents_val.pt
+  MAX_TEXT_LEN: 64
+
+# =============================================================================
+# Flow Model
+# =============================================================================
+MODEL:
+  LATENT_DIM: 256       # must match AE
+  NUM_TOKENS: 32        # must match AE num_queries
+  TEXT_DIM: 1024        # mBart
+  DEPTH: 6
+  NUM_HEADS: 8
+  MLP_RATIO: 4.0
+  DROPOUT: 0.1
+  CFG_DROP: 0.1         # 10% text dropout for classifier-free guidance
+  ADAPTER_DEPTH: 2      # text → latent adapter layers
+  TRAIN_NOISE_SCALE: 0.5  # noise added to text init during training
+
+# =============================================================================
+# Training
+# =============================================================================
+TRAIN:
+  BATCH_SIZE: 256       # all precomputed, so large batch OK
+  NUM_WORKERS: 8
+  END_EPOCH: 500
+  LR: 1e-4
+  WEIGHT_DECAY: 0.01
+  BETAS: [0.9, 0.99]
+  LR_MIN: 1e-6
+  WARMUP_STEPS: 1000
+  GRAD_CLIP: 1.0
+
+# =============================================================================
+# Inference
+# =============================================================================
+INFERENCE:
+  NUM_STEPS: 10         # Euler integration steps
+  CFG_SCALE: 2.0        # classifier-free guidance
+
+# =============================================================================
+# AE Decoder (for inference only)
+# =============================================================================
+AE_CHECKPOINT: experiments/mgpt/HoT_QFormer_AE/checkpoints/last.ckpt
+
+# =============================================================================
+# Logger
+# =============================================================================
+LOGGER:
+  TYPE: ['wandb']
+  WANDB:
+    params:
+      project: RectifiedFlow_SLG

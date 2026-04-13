@@ -1,56 +1,41 @@
-# HoT-QFormer Autoencoder Config
-# Place in: 0825pm/SOKE/configs/hot_qformer_ae.yaml
-# Train with: python -m train_hot_qformer --cfg configs/hot_qformer_ae.yaml
-
 NAME: HoT_QFormer_AE
 ACCELERATOR: 'gpu'
 NUM_NODES: 1
 DEVICE: [0]
-USE_GPUS: '1'
+USE_GPUS: '0'
 SEED_VALUE: 1234
 
-# =============================================================================
-# Training
-# =============================================================================
 TRAIN:
-  STAGE: hot_qformer_ae   # new stage name
+  STAGE: hot_qformer_ae
   NUM_WORKERS: 16
-  BATCH_SIZE: 64           # smaller than SOKE's VAE (320) — Q-Former uses more memory
-  END_EPOCH: 300
-  RESUME: ''
+  BATCH_SIZE: 128
+  END_EPOCH: 2000
+  RESUME: '/home/user/Projects/research/SOKE4/experiments/mgpt/HoT_QFormer_AE'
   PRETRAINED: ''
-  PRETRAINED_VAE: ''       # not needed — we don't use VQ-VAE
-
+  PRETRAINED_VAE: ''
   OPTIM:
     target: AdamW
     params:
       lr: 2e-4
       betas: [0.9, 0.99]
       weight_decay: 0.0
-
   LR_SCHEDULER:
     target: CosineAnnealingLR
     params:
       T_max: ${TRAIN.END_EPOCH}
       eta_min: 1e-6
 
-# =============================================================================
-# Evaluation
-# =============================================================================
 EVAL:
-  BATCH_SIZE: 16
+  BATCH_SIZE: 32
   SPLIT: val
 
 TEST:
   CHECKPOINTS: null
   SPLIT: test
-  BATCH_SIZE: 16
+  BATCH_SIZE: 32
   REPLICATION_TIMES: 1
   SAVE_PREDICTIONS: False
 
-# =============================================================================
-# Dataset — reuse SOKE's H2SDataModule with VAE-stage dataloader
-# =============================================================================
 DATASET:
   target: mGPT.data.H2S.H2SDataModule
   H2S:
@@ -68,55 +53,33 @@ DATASET:
     UNIT_LEN: 4
     STD_TEXT: False
 
-# =============================================================================
-# Model — HoT-QFormer Autoencoder
-# =============================================================================
 HOT_QFORMER:
-  MOTION_DIM: 133          # SMPL-X param dim (after SOKE lower-body filtering: 43 body + 45 lhand + 45 rhand)
-  EMBED_DIM: 256           # transformer hidden dim
-  NUM_QUERIES: 32          # Q-Former bottleneck size (N)
-  
-  # Encoder ST-Transformer (before Q-Former)
+  MOTION_DIM: 133
+  EMBED_DIM: 256
+  NUM_QUERIES: 32
   ENC_DEPTH: 4
   ENC_NUM_HEADS: 8
-  
-  # Q-Former (compression bottleneck)
   QFORMER_DEPTH: 4
   QFORMER_NUM_HEADS: 8
-  
-  # Decoder ST-Transformer (after Q-Former, before TRA)
   DEC_DEPTH: 4
   DEC_NUM_HEADS: 8
-  
-  # General
-  MAX_SEQ_LEN: 400         # must match DATASET.H2S.MAX_MOTION_LEN
-  MLP_RATIO: 4.0
-  DROP_RATE: 0.1
-  ATTN_DROP_RATE: 0.0
-  DROP_PATH_RATE: 0.1
+  MAX_SEQ_LEN: 400
+  LAMBDA_REC: 1.0
+  LAMBDA_VEL: 0.5
+  PRECISION: 'bf16-mixed'
 
-# =============================================================================
-# Loss
-# =============================================================================
-LOSS:
-  LAMBDA_REC: 1.0          # reconstruction loss weight
-  LAMBDA_VELOCITY: 0.5     # velocity smoothness loss weight
-  LAMBDA_LATENT: 0.0       # latent regularization (0 = off for POC)
-  ABLATION:
-    RECONS_LOSS: 'l1_smooth'
-
-# =============================================================================
-# Metrics
-# =============================================================================
-METRIC:
-  TYPE: ['MRMetrics']       # Motion Reconstruction Metrics
-
-# =============================================================================
-# Logger
-# =============================================================================
 LOGGER:
   TYPE: ['wandb']
-  VAL_EVERY_STEPS: 10
+  VAL_EVERY_STEPS: 5
   WANDB:
+    target: pytorch_lightning.loggers.WandbLogger
     params:
-      project: HoT_QFormer_SLG
+      project: HoT-QFormer-AE
+      offline: False
+      id: null
+      version: ''
+      name: ${NAME}
+      save_dir: ${FOLDER_EXP}
+
+METRIC:
+  TYPE: []
